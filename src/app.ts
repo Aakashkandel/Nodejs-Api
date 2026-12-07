@@ -1,0 +1,45 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express, { Router } from 'express';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { sendSuccess } from './lib/http.js';
+import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
+import { createApiRateLimiter } from './middlewares/rate-limit.js';
+
+export function createApp() {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  // "simple" parser never builds nested objects from the query string (blocks `?a[$ne]=x`).
+  app.set('query parser', 'simple');
+
+  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGINS,
+      credentials: true,
+      methods: ['GET', 'POST'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    }),
+  );
+  app.use(express.json({ limit: '10kb' }));
+  app.use(cookieParser());
+
+  app.get('/health', (_req, res) => {
+    sendSuccess(res, 200, { status: 'ok' });
+  });
+
+  const api = Router();
+  api.use(createApiRateLimiter());
+  app.use('/api/v1', api);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
