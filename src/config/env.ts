@@ -18,6 +18,19 @@ const envSchema = z.object({
 
   DATABASE_URL: z.url(),
 
+  // Authentication
+  JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  JWT_ISSUER: z.string().default('ecommerce-api'),
+  JWT_AUDIENCE: z.string().default('ecommerce-client'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  MAX_FAILED_LOGINS: z.coerce.number().int().positive().default(5),
+  LOCKOUT_MINUTES: z.coerce.number().int().positive().default(15),
+
   // Number of reverse proxies in front of the app (needed for correct client IPs in rate limiting).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   CORS_ORIGINS: csv,

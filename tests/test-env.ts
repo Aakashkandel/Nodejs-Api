@@ -4,6 +4,7 @@ export const testEnv = {
   DATABASE_URL:
     process.env.TEST_DATABASE_URL ??
     'postgresql://ecommerce:ecommerce@localhost:5433/ecommerce_test',
+  JWT_ACCESS_SECRET: 'test-secret-that-is-long-enough-for-hs256-signing',
   LOG_LEVEL: 'silent',
   CORS_ORIGINS: 'http://localhost:5173',
   RATE_LIMIT_MAX: '10000',

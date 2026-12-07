@@ -1,7 +1,10 @@
 /** Development seed data: a few categories and products. Safe to re-run (upserts by slug). */
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client.js';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 const categories = [
   { name: 'Electronics', slug: 'electronics' },
