@@ -1,0 +1,11 @@
+/** Environment used by the test suite (applied to test workers and the global setup). */
+export const testEnv = {
+  NODE_ENV: 'test',
+  DATABASE_URL:
+    process.env.TEST_DATABASE_URL ??
+    'postgresql://ecommerce:ecommerce@localhost:5433/ecommerce_test',
+  LOG_LEVEL: 'silent',
+  CORS_ORIGINS: 'http://localhost:5173',
+  RATE_LIMIT_MAX: '10000',
+  AUTH_RATE_LIMIT_MAX: '10000',
+};

@@ -16,6 +16,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 
+  DATABASE_URL: z.url(),
+
   // Number of reverse proxies in front of the app (needed for correct client IPs in rate limiting).
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   CORS_ORIGINS: csv,

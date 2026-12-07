@@ -1,14 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import { testEnv } from './tests/test-env.js';
 
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
-    env: {
-      NODE_ENV: 'test',
-      LOG_LEVEL: 'silent',
-      CORS_ORIGINS: 'http://localhost:5173',
-      RATE_LIMIT_MAX: '10000',
-      AUTH_RATE_LIMIT_MAX: '10000',
-    },
+    globalSetup: ['tests/global-setup.ts'],
+    // Test files share one database, so run them one at a time.
+    fileParallelism: false,
+    env: testEnv,
   },
 });
