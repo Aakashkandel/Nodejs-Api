@@ -1,11 +1,10 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma, resetDatabase } from '../helpers/db.js';
 
 const userData = { email: 'db@example.com', name: 'DB Test', passwordHash: 'hash' };
 
 describe('database schema', () => {
   beforeEach(resetDatabase);
-  afterAll(() => prisma.$disconnect());
 
   it('enforces unique user emails', async () => {
     await prisma.user.create({ data: userData });
