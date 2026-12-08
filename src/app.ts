@@ -9,6 +9,7 @@ import { sendSuccess } from './lib/http.js';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
 import { createApiRateLimiter } from './middlewares/rate-limit.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createProductRouter } from './modules/products/product.routes.js';
 
 export function createApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function createApp() {
   const api = Router();
   api.use(createApiRateLimiter());
   api.use('/auth', createAuthRouter());
+  api.use('/products', createProductRouter());
   app.use('/api/v1', api);
 
   app.use(notFoundHandler);
