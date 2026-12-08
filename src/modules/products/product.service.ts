@@ -1,5 +1,6 @@
 import { prisma } from '../../db/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { notFound } from '../../lib/errors.js';
 import type { ListProductsQuery } from './product.schemas.js';
 
 /** Public product fields. Internal fields (isPublished, updatedAt, categoryId) are never selected. */
@@ -70,4 +71,19 @@ export async function listProducts(query: ListProductsQuery) {
       hasPreviousPage: page > 1,
     },
   };
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Finds a published product by id or slug; unpublished products are reported as not found. */
+export async function getProduct(idOrSlug: string) {
+  const product = await prisma.product.findFirst({
+    where: {
+      isPublished: true,
+      ...(UUID_PATTERN.test(idOrSlug) ? { id: idOrSlug } : { slug: idOrSlug }),
+    },
+    select: publicProductSelect,
+  });
+  if (!product) throw notFound('Product not found', 'PRODUCT_NOT_FOUND');
+  return toPublicProduct(product);
 }

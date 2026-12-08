@@ -5,6 +5,7 @@ export function createProductRouter() {
   const router = Router();
 
   router.get('/', products.listProducts);
+  router.get('/:idOrSlug', products.getProduct);
 
   return router;
 }

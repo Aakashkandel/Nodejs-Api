@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { sendSuccess } from '../../lib/http.js';
-import { listProductsQuerySchema } from './product.schemas.js';
+import { listProductsQuerySchema, productParamsSchema } from './product.schemas.js';
 import * as productService from './product.service.js';
 
 export async function listProducts(req: Request, res: Response) {
@@ -8,4 +8,9 @@ export async function listProducts(req: Request, res: Response) {
     listProductsQuerySchema.parse(req.query),
   );
   sendSuccess(res, 200, products, meta);
+}
+
+export async function getProduct(req: Request, res: Response) {
+  const { idOrSlug } = productParamsSchema.parse(req.params);
+  sendSuccess(res, 200, await productService.getProduct(idOrSlug));
 }

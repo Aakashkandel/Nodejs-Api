@@ -38,3 +38,11 @@ export const listProductsQuerySchema = z
   });
 
 export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;
+
+/** Accepts either a product UUID or a slug. */
+export const productParamsSchema = z.object({
+  idOrSlug: z.union([
+    z.uuid(),
+    z.string().regex(/^[a-z0-9-]{1,220}$/, 'Invalid product id or slug'),
+  ]),
+});
