@@ -3,7 +3,13 @@ import { env } from '../../config/env.js';
 import { sendSuccess } from '../../lib/http.js';
 import { getAuth } from '../../middlewares/authenticate.js';
 import { setRefreshCookie } from './auth.cookies.js';
-import { emailOnlySchema, loginSchema, signupSchema, tokenSchema } from './auth.schemas.js';
+import {
+  emailOnlySchema,
+  loginSchema,
+  resetPasswordSchema,
+  signupSchema,
+  tokenSchema,
+} from './auth.schemas.js';
 import * as authService from './auth.service.js';
 
 export async function signup(req: Request, res: Response) {
@@ -25,6 +31,19 @@ export async function resendVerification(req: Request, res: Response) {
     message:
       'If the account exists and is not yet verified, a new verification email has been sent.',
   });
+}
+
+export async function forgotPassword(req: Request, res: Response) {
+  await authService.forgotPassword(emailOnlySchema.parse(req.body).email);
+  sendSuccess(res, 202, {
+    message: 'If an account exists for this email, a password reset link has been sent.',
+  });
+}
+
+export async function resetPassword(req: Request, res: Response) {
+  const { token, password } = resetPasswordSchema.parse(req.body);
+  await authService.resetPassword(token, password);
+  sendSuccess(res, 200, { message: 'Password has been reset. Please log in again.' });
 }
 
 export async function login(req: Request, res: Response) {

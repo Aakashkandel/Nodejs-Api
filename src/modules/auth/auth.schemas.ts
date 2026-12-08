@@ -37,6 +37,8 @@ export const tokenSchema = z
   .object({ token: z.string().regex(/^[\w-]{43}$/, 'Invalid token') })
   .strict();
 
+export const resetPasswordSchema = tokenSchema.extend({ password: passwordSchema }).strict();
+
 export const emailOnlySchema = z.object({ email: emailSchema }).strict();
 
 export type SignupInput = z.infer<typeof signupSchema>;
