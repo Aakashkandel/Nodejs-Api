@@ -3,8 +3,9 @@ import cors from 'cors';
 import express, { Router } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
-import { env } from './config/env.js';
+import { env, isProduction } from './config/env.js';
 import { logger } from './config/logger.js';
+import { createDocsRouter } from './docs/swagger.js';
 import { sendSuccess } from './lib/http.js';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
 import { createApiRateLimiter } from './middlewares/rate-limit.js';
@@ -35,6 +36,9 @@ export function createApp() {
   app.get('/health', (_req, res) => {
     sendSuccess(res, 200, { status: 'ok' });
   });
+
+  // API docs are for development; enable deliberately (e.g. behind auth) if needed in production.
+  if (!isProduction) app.use('/docs', createDocsRouter());
 
   const api = Router();
   api.use(createApiRateLimiter());

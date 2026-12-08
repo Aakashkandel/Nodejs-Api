@@ -1,0 +1,425 @@
+openapi: 3.1.0
+info:
+  title: E-Commerce API
+  version: 1.0.0
+  description: |
+    Authentication and product catalogue API.
+
+    **Authentication flow**
+    1. `POST /auth/signup` → a verification link is emailed.
+    2. `POST /auth/verify-email` with the token from the link.
+    3. `POST /auth/login` → returns an access token (send as `Authorization: Bearer <token>`)
+       and sets an httpOnly `refresh_token` cookie.
+    4. `POST /auth/refresh` (cookie) → new access token; the refresh token rotates every time.
+    5. `POST /auth/logout` (cookie) → ends the session.
+
+    Every response uses the envelope `{ success, data, meta? }` or `{ success: false, error }`.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Auth
+  - name: Products
+
+paths:
+  /auth/signup:
+    post:
+      tags: [Auth]
+      summary: Register a new account
+      description: >
+        Always responds 201 with the same message, whether or not the email is already
+        registered (prevents account enumeration). New accounts receive a verification email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email, password]
+              properties:
+                name: { type: string, maxLength: 100, example: Jane Doe }
+                email: { type: string, format: email, example: jane@example.com }
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  description: Must contain at least one letter and one number.
+                  example: Str0ngPassword
+      responses:
+        '201': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify an email address
+      requestBody: { $ref: '#/components/requestBodies/Token' }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400':
+          description: Validation error, or `INVALID_TOKEN` (unknown, expired or already used).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Resend the verification email
+      description: Always responds 202. Previous verification links stop working.
+      requestBody: { $ref: '#/components/requestBodies/Email' }
+      responses:
+        '202': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      description: >
+        Returns an access token and sets the `refresh_token` cookie (httpOnly, SameSite=Strict,
+        Secure in production). After repeated failures the account is temporarily locked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: jane@example.com }
+                password: { type: string, example: Str0ngPassword }
+      responses:
+        '200':
+          description: Logged in
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: '`refresh_token=<token>; Path=/api/v1/auth; HttpOnly; SameSite=Strict`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/AccessToken'
+                      - type: object
+                        properties:
+                          user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: '`INVALID_CREDENTIALS` (same response for unknown email, wrong password or locked account)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: '`EMAIL_NOT_VERIFIED` (only after a correct password)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Get a new access token
+      description: >
+        Uses the `refresh_token` cookie and rotates it. Replaying an already-rotated token
+        revokes the whole session (token theft detection).
+      security: [{ refreshCookie: [] }]
+      responses:
+        '200':
+          description: New access token (and a new refresh cookie)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: '#/components/schemas/AccessToken' }
+        '401':
+          description: '`INVALID_REFRESH_TOKEN`; the cookie is cleared'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: '`UNTRUSTED_ORIGIN` (request from an origin outside the allowlist)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out of the current session
+      description: Revokes the session and clears the cookie. Idempotent.
+      security: [{ refreshCookie: [] }]
+      responses:
+        '204': { description: Logged out }
+        '403':
+          description: '`UNTRUSTED_ORIGIN`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset email
+      description: Always responds 202. Only the newest reset link is valid.
+      requestBody: { $ref: '#/components/requestBodies/Email' }
+      responses:
+        '202': { $ref: '#/components/responses/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with a reset token
+      description: >
+        The token is single-use. On success every session of the user is revoked,
+        any lockout is cleared and the email is marked verified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, example: 3q2-7wEXAMPLEtokenEXAMPLEtokenEXAMPLEtoken12 }
+                password: { type: string, minLength: 8, maxLength: 128, example: BrandNewPass42 }
+      responses:
+        '200': { $ref: '#/components/responses/Message' }
+        '400':
+          description: Validation error or `INVALID_TOKEN`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get the authenticated user's profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: '#/components/schemas/User' }
+        '401':
+          description: Missing, invalid or expired token, or the session was revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /products:
+    get:
+      tags: [Products]
+      summary: List published products
+      parameters:
+        - {
+            name: page,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 1000, default: 1 },
+          }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+        - name: search
+          in: query
+          description: Case-insensitive match on product name
+          schema: { type: string, maxLength: 100 }
+        - name: category
+          in: query
+          description: Category slug
+          schema: { type: string, example: electronics }
+        - { name: minPrice, in: query, schema: { type: string, example: '10.00' } }
+        - { name: maxPrice, in: query, schema: { type: string, example: '199.99' } }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, oldest, price_asc, price_desc, name_asc, name_desc]
+            default: newest
+      responses:
+        '200':
+          description: A page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /products/{idOrSlug}:
+    get:
+      tags: [Products]
+      summary: Get a published product by id or slug
+      parameters:
+        - name: idOrSlug
+          in: path
+          required: true
+          schema: { type: string, example: wireless-headphones }
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data: { $ref: '#/components/schemas/Product' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: '`PRODUCT_NOT_FOUND` (also for unpublished products)'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+
+  requestBodies:
+    Email:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email]
+            properties:
+              email: { type: string, format: email, example: jane@example.com }
+    Token:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [token]
+            properties:
+              token:
+                type: string
+                description: 43-character token from the email link
+                example: 3q2-7wEXAMPLEtokenEXAMPLEtokenEXAMPLEtoken12
+
+  responses:
+    Message:
+      description: Success message
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, example: true }
+              data:
+                type: object
+                properties:
+                  message: { type: string }
+    ValidationError:
+      description: '`VALIDATION_ERROR` with per-field details'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            success: false
+            error:
+              code: VALIDATION_ERROR
+              message: Request validation failed
+              details: [{ field: email, message: Invalid email address }]
+    RateLimited:
+      description: '`RATE_LIMITED` (see the `RateLimit` and `Retry-After` headers)'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: INVALID_CREDENTIALS }
+            message: { type: string, example: Invalid email or password }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    AccessToken:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer, description: Seconds until expiry, example: 900 }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [USER, ADMIN] }
+        emailVerifiedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Wireless Headphones }
+        slug: { type: string, example: wireless-headphones }
+        description: { type: string }
+        price: { type: string, description: Decimal amount as a string, example: '129.99' }
+        imageUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        category:
+          type: [object, 'null']
+          properties:
+            name: { type: string, example: Electronics }
+            slug: { type: string, example: electronics }
+    PaginationMeta:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 20 }
+        total: { type: integer, example: 42 }
+        totalPages: { type: integer, example: 3 }
+        hasNextPage: { type: boolean }
+        hasPreviousPage: { type: boolean }
