@@ -1,5 +1,5 @@
 import type { CookieOptions, Response } from 'express';
-import { env, isProduction } from '../../config/env.js';
+import { isProduction } from '../../config/env.js';
 
 export const REFRESH_COOKIE = 'refresh_token';
 
@@ -14,11 +14,9 @@ const cookieOptions: CookieOptions = {
   path: '/api/v1/auth',
 };
 
-export function setRefreshCookie(res: Response, refreshToken: string) {
-  res.cookie(REFRESH_COOKIE, refreshToken, {
-    ...cookieOptions,
-    maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
-  });
+/** The cookie expires together with the session (sessions have a fixed lifetime). */
+export function setRefreshCookie(res: Response, refreshToken: string, expiresAt: Date) {
+  res.cookie(REFRESH_COOKIE, refreshToken, { ...cookieOptions, expires: expiresAt });
 }
 
 export function clearRefreshCookie(res: Response) {

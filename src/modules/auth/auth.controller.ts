@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { env } from '../../config/env.js';
 import { sendSuccess } from '../../lib/http.js';
 import { getAuth } from '../../middlewares/authenticate.js';
-import { setRefreshCookie } from './auth.cookies.js';
+import { clearRefreshCookie, REFRESH_COOKIE, setRefreshCookie } from './auth.cookies.js';
 import {
   emailOnlySchema,
   loginSchema,
@@ -11,6 +11,12 @@ import {
   tokenSchema,
 } from './auth.schemas.js';
 import * as authService from './auth.service.js';
+
+const accessTokenResponse = (accessToken: string) => ({
+  accessToken,
+  tokenType: 'Bearer',
+  expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
+});
 
 export async function signup(req: Request, res: Response) {
   await authService.signup(signupSchema.parse(req.body));
@@ -47,14 +53,26 @@ export async function resetPassword(req: Request, res: Response) {
 }
 
 export async function login(req: Request, res: Response) {
-  const { accessToken, refreshToken, user } = await authService.login(loginSchema.parse(req.body));
-  setRefreshCookie(res, refreshToken);
-  sendSuccess(res, 200, {
-    accessToken,
-    tokenType: 'Bearer',
-    expiresIn: env.ACCESS_TOKEN_TTL_SECONDS,
-    user,
-  });
+  const result = await authService.login(loginSchema.parse(req.body));
+  setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+  sendSuccess(res, 200, { ...accessTokenResponse(result.accessToken), user: result.user });
+}
+
+export async function refresh(req: Request, res: Response) {
+  try {
+    const result = await authService.refresh(req.cookies[REFRESH_COOKIE]);
+    setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
+    sendSuccess(res, 200, accessTokenResponse(result.accessToken));
+  } catch (error) {
+    clearRefreshCookie(res);
+    throw error;
+  }
+}
+
+export async function logout(req: Request, res: Response) {
+  await authService.logout(req.cookies[REFRESH_COOKIE]);
+  clearRefreshCookie(res);
+  res.status(204).end();
 }
 
 export async function me(req: Request, res: Response) {

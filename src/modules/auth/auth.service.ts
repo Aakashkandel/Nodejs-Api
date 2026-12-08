@@ -7,7 +7,7 @@ import { AppError, badRequest, notFound, unauthorized } from '../../lib/errors.j
 import { signAccessToken } from '../../lib/jwt.js';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/password.js';
 import type { LoginInput, SignupInput } from './auth.schemas.js';
-import { createSession } from './session.service.js';
+import { createSession, endSession, rotateSession } from './session.service.js';
 import { consumeUserToken, issueUserToken } from './user-token.service.js';
 
 /** The only user fields ever returned by the API. */
@@ -163,9 +163,28 @@ export async function login(input: LoginInput) {
   return {
     accessToken,
     refreshToken: session.refreshToken,
+    refreshTokenExpiresAt: session.expiresAt,
     user: { id, name, email, role, emailVerifiedAt, createdAt } satisfies PublicUser,
   };
 }
+
+/** Rotates the refresh token and issues a new access token. */
+export async function refresh(refreshToken: unknown) {
+  const session = await rotateSession(refreshToken);
+  if (!session) throw unauthorized('Invalid or expired refresh token', 'INVALID_REFRESH_TOKEN');
+
+  return {
+    accessToken: signAccessToken({
+      sub: session.userId,
+      sid: session.sessionId,
+      role: session.role,
+    }),
+    refreshToken: session.refreshToken,
+    refreshTokenExpiresAt: session.expiresAt,
+  };
+}
+
+export const logout = (refreshToken: unknown) => endSession(refreshToken);
 
 export async function getProfile(userId: string): Promise<PublicUser> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: publicUserSelect });
