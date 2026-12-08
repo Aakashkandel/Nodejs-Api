@@ -1,7 +1,7 @@
 import { env } from '../../config/env.js';
 import { prisma } from '../../db/prisma.js';
 import { sendEmail } from '../../email/mailer.js';
-import { verificationEmail } from '../../email/templates.js';
+import { passwordResetEmail, verificationEmail } from '../../email/templates.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AppError, badRequest, notFound, unauthorized } from '../../lib/errors.js';
 import { signAccessToken } from '../../lib/jwt.js';
@@ -87,6 +87,44 @@ async function recordFailedLogin(userId: string) {
       },
     });
   }
+}
+
+/** Emails a reset link if the account exists; callers always get the same answer. */
+export async function forgotPassword(email: string) {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true },
+  });
+  if (!user) return;
+
+  const ttlMinutes = env.PASSWORD_RESET_TTL_MINUTES;
+  const token = await issueUserToken(user.id, 'PASSWORD_RESET', ttlMinutes * 60_000);
+  const url = `${env.APP_URL}/reset-password?token=${token}`;
+  void sendEmail(user.email, passwordResetEmail(user.name, url, ttlMinutes));
+}
+
+/**
+ * Sets a new password with a single-use token. In the same transaction it signs out
+ * every session, clears any lockout and, since the user proved they own the mailbox,
+ * marks the email as verified.
+ */
+export async function resetPassword(token: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  const userId = await consumeUserToken(token, 'PASSWORD_RESET', async (tx, id) => {
+    const user = await tx.user.update({
+      where: { id },
+      data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+      select: { emailVerifiedAt: true },
+    });
+    if (!user.emailVerifiedAt) {
+      await tx.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+    }
+    await tx.session.updateMany({
+      where: { userId: id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  });
+  if (!userId) throw invalidEmailToken();
 }
 
 export async function login(input: LoginInput) {

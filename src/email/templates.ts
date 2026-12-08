@@ -54,3 +54,13 @@ export const verificationEmail = (name: string, url: string, ttlHours: number) =
     url,
     footer: `This link expires in ${ttlHours} hours. If you did not create an account, you can ignore this email.`,
   });
+
+export const passwordResetEmail = (name: string, url: string, ttlMinutes: number) =>
+  actionEmail({
+    subject: 'Reset your password',
+    name,
+    intro: 'We received a request to reset your password.',
+    actionLabel: 'Reset password',
+    url,
+    footer: `This link expires in ${ttlMinutes} minutes and can be used once. If you did not request a reset, you can ignore this email; your password will not change.`,
+  });
