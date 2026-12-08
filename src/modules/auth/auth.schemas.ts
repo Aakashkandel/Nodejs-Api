@@ -32,5 +32,12 @@ export const loginSchema = z
   .object({ email: emailSchema, password: z.string().min(1).max(128) })
   .strict();
 
+// Tokens are 43-character base64url strings; anything else is rejected early.
+export const tokenSchema = z
+  .object({ token: z.string().regex(/^[\w-]{43}$/, 'Invalid token') })
+  .strict();
+
+export const emailOnlySchema = z.object({ email: emailSchema }).strict();
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
