@@ -1,11 +1,14 @@
 import { env } from '../../config/env.js';
 import { prisma } from '../../db/prisma.js';
+import { sendEmail } from '../../email/mailer.js';
+import { verificationEmail } from '../../email/templates.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { AppError, notFound, unauthorized } from '../../lib/errors.js';
+import { AppError, badRequest, notFound, unauthorized } from '../../lib/errors.js';
 import { signAccessToken } from '../../lib/jwt.js';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../lib/password.js';
 import type { LoginInput, SignupInput } from './auth.schemas.js';
 import { createSession } from './session.service.js';
+import { consumeUserToken, issueUserToken } from './user-token.service.js';
 
 /** The only user fields ever returned by the API. */
 const publicUserSelect = {
@@ -24,23 +27,49 @@ const invalidCredentials = () => unauthorized('Invalid email or password', 'INVA
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
+const invalidEmailToken = () => badRequest('Invalid or expired token', 'INVALID_TOKEN');
+
+async function sendVerificationEmail(user: { id: string; name: string; email: string }) {
+  const ttlHours = env.EMAIL_VERIFICATION_TTL_HOURS;
+  const token = await issueUserToken(user.id, 'EMAIL_VERIFICATION', ttlHours * 3_600_000);
+  const url = `${env.APP_URL}/verify-email?token=${token}`;
+  // Not awaited: response time must not depend on the mail provider (or reveal anything).
+  void sendEmail(user.email, verificationEmail(user.name, url, ttlHours));
+}
+
 /**
- * Registers a user. The outcome is reported the same way whether or not the
- * email is already taken, so the endpoint cannot be used to discover accounts.
- * Returns the new user, or null when the email was already registered.
+ * Registers a user and sends a verification email. The outcome is reported the same
+ * way whether or not the email is already taken, so accounts cannot be discovered.
  */
-export async function signup(input: SignupInput): Promise<PublicUser | null> {
+export async function signup(input: SignupInput) {
   const passwordHash = await hashPassword(input.password);
   try {
-    return await prisma.user.create({
+    const user = await prisma.user.create({
       data: { name: input.name, email: input.email, passwordHash },
-      select: publicUserSelect,
+      select: { id: true, name: true, email: true },
     });
+    await sendVerificationEmail(user);
   } catch (error) {
     // The unique constraint also covers two concurrent signups with the same email.
-    if (isUniqueViolation(error)) return null;
+    if (isUniqueViolation(error)) return;
     throw error;
   }
+}
+
+export async function verifyEmail(token: string) {
+  const userId = await consumeUserToken(token, 'EMAIL_VERIFICATION', (tx, id) =>
+    tx.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } }),
+  );
+  if (!userId) throw invalidEmailToken();
+}
+
+/** Sends a new link only to registered, unverified users; callers always get the same answer. */
+export async function resendVerification(email: string) {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true, emailVerifiedAt: true },
+  });
+  if (user && !user.emailVerifiedAt) await sendVerificationEmail(user);
 }
 
 async function recordFailedLogin(userId: string) {

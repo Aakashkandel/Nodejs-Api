@@ -3,7 +3,7 @@ import { env } from '../../config/env.js';
 import { sendSuccess } from '../../lib/http.js';
 import { getAuth } from '../../middlewares/authenticate.js';
 import { setRefreshCookie } from './auth.cookies.js';
-import { loginSchema, signupSchema } from './auth.schemas.js';
+import { emailOnlySchema, loginSchema, signupSchema, tokenSchema } from './auth.schemas.js';
 import * as authService from './auth.service.js';
 
 export async function signup(req: Request, res: Response) {
@@ -11,6 +11,19 @@ export async function signup(req: Request, res: Response) {
   // Same response whether or not the email already existed (no account enumeration).
   sendSuccess(res, 201, {
     message: 'Registration received. Please check your email to verify your account.',
+  });
+}
+
+export async function verifyEmail(req: Request, res: Response) {
+  await authService.verifyEmail(tokenSchema.parse(req.body).token);
+  sendSuccess(res, 200, { message: 'Email verified successfully. You can now log in.' });
+}
+
+export async function resendVerification(req: Request, res: Response) {
+  await authService.resendVerification(emailOnlySchema.parse(req.body).email);
+  sendSuccess(res, 202, {
+    message:
+      'If the account exists and is not yet verified, a new verification email has been sent.',
   });
 }
 

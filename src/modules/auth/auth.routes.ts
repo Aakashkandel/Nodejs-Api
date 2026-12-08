@@ -7,6 +7,8 @@ export function createAuthRouter() {
   const router = Router();
 
   router.post('/signup', createAuthRateLimiter(), auth.signup);
+  router.post('/verify-email', createAuthRateLimiter(), auth.verifyEmail);
+  router.post('/resend-verification', createAuthRateLimiter(), auth.resendVerification);
   router.post('/login', createAuthRateLimiter(), auth.login);
   router.get('/me', authenticate, auth.me);
 
