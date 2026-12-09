@@ -1,27 +1,26 @@
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../config/env.js';
 
-const limitExceeded = {
-  success: false,
-  error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
-};
-
 /**
- * Limiters are created per app instance so every route gets its own counter.
- * The default in-memory store is per-process; use a shared store (e.g. Redis)
- * when running more than one instance.
+ * Creates a limiter: at most `limit` requests per IP in each time window.
+ * Each call makes a new counter, so every route gets its own.
+ * Note: counters live in memory. With more than one server, use a shared store such as Redis.
  */
-export const createRateLimiter = (limit: number) =>
-  rateLimit({
+function createRateLimiter(limit: number) {
+  return rateLimit({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    message: limitExceeded,
+    message: {
+      success: false,
+      error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later' },
+    },
   });
+}
 
-/** General limit for all API routes. */
+/** General limit for every API route. */
 export const createApiRateLimiter = () => createRateLimiter(env.RATE_LIMIT_MAX);
 
-/** Strict limit for credential and email-sending endpoints (login, signup, password reset...). */
+/** Strict limit for login, signup, password reset and other email-sending routes. */
 export const createAuthRateLimiter = () => createRateLimiter(env.AUTH_RATE_LIMIT_MAX);

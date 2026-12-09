@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
-import { sendSuccess } from '../../lib/http.js';
-import { listProductsQuerySchema, productParamsSchema } from './product.schemas.js';
+import { sendSuccess } from '../../utils/http.js';
+import { listProductsQuerySchema, productParamsSchema } from './product.validation.js';
 import * as productService from './product.service.js';
 
 export async function listProducts(req: Request, res: Response) {

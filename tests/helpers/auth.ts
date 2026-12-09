@@ -1,6 +1,6 @@
 import request from 'supertest';
 import type { createApp } from '../../src/app.js';
-import { hashPassword } from '../../src/lib/password.js';
+import { hashPassword } from '../../src/utils/password.js';
 import { prisma } from './db.js';
 
 type App = ReturnType<typeof createApp>;

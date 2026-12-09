@@ -1,47 +1,37 @@
 import type { Request, RequestHandler } from 'express';
-import { forbidden, unauthorized } from '../lib/errors.js';
-import { verifyAccessToken, type AccessTokenPayload } from '../lib/jwt.js';
+import type { Role } from '../generated/prisma/client.js';
 import { isSessionActive } from '../modules/auth/session.service.js';
-
-export interface AuthContext {
-  userId: string;
-  sessionId: string;
-  role: AccessTokenPayload['role'];
-}
-
-declare module 'express-serve-static-core' {
-  interface Request {
-    auth?: AuthContext;
-  }
-}
+import type { AuthUser } from '../types/express.js';
+import { forbidden, unauthorized } from '../utils/errors.js';
+import { verifyAccessToken } from '../utils/jwt.js';
 
 /**
- * Requires a valid `Authorization: Bearer <access token>` whose session is still active,
- * so logout and password resets take effect immediately rather than at token expiry.
+ * Requires `Authorization: Bearer <access token>`.
+ * The session is checked too, so logout and password reset take effect immediately.
  */
 export const authenticate: RequestHandler = async (req, _res, next) => {
   const [scheme, token] = req.headers.authorization?.split(' ') ?? [];
   if (scheme !== 'Bearer' || !token) throw unauthorized();
 
   const payload = verifyAccessToken(token);
-  if (!(await isSessionActive(payload.sid, payload.sub))) {
-    throw unauthorized('Session has expired or was revoked', 'INVALID_TOKEN');
-  }
+
+  const active = await isSessionActive(payload.sid, payload.sub);
+  if (!active) throw unauthorized('Session has expired or was revoked', 'INVALID_TOKEN');
 
   req.auth = { userId: payload.sub, sessionId: payload.sid, role: payload.role };
   next();
 };
 
-/** Restricts a route to the given roles. Use after `authenticate`. */
-export const authorize =
-  (...roles: AuthContext['role'][]): RequestHandler =>
-  (req, _res, next) => {
+/** Allows only the given roles. Use after `authenticate`. */
+export function authorize(...roles: Role[]): RequestHandler {
+  return (req, _res, next) => {
     if (!req.auth || !roles.includes(req.auth.role)) throw forbidden();
     next();
   };
+}
 
-/** Returns the auth context set by `authenticate`. */
-export function getAuth(req: Request): AuthContext {
+/** Returns the logged-in user set by `authenticate`. */
+export function getAuthUser(req: Request): AuthUser {
   if (!req.auth) throw unauthorized();
   return req.auth;
 }

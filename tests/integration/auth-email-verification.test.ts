@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { generateToken, hashToken } from '../../src/lib/crypto.js';
+import { generateToken, hashToken } from '../../src/utils/crypto.js';
 import { createUser, login } from '../helpers/auth.js';
 import { prisma, resetDatabase } from '../helpers/db.js';
 import { lastTokenSentTo, sentEmails } from '../helpers/email.js';

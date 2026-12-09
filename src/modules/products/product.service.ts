@@ -1,10 +1,11 @@
+import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { notFound } from '../../lib/errors.js';
-import type { ListProductsQuery } from './product.schemas.js';
+import { notFound } from '../../utils/errors.js';
+import type { ListProductsQuery } from './product.validation.js';
 
-/** Public product fields. Internal fields (isPublished, updatedAt, categoryId) are never selected. */
-const publicProductSelect = {
+/** Only public fields. Internal ones (isPublished, updatedAt, categoryId) are never selected. */
+const publicProductFields = {
   id: true,
   name: true,
   slug: true,
@@ -15,15 +16,12 @@ const publicProductSelect = {
   category: { select: { name: true, slug: true } },
 } satisfies Prisma.ProductSelect;
 
-type ProductRecord = Prisma.ProductGetPayload<{ select: typeof publicProductSelect }>;
+type Product = Prisma.ProductGetPayload<{ select: typeof publicProductFields }>;
 
-/** Prices are returned as strings ("19.99") so no precision is lost in JSON. */
-const toPublicProduct = (product: ProductRecord) => ({
-  ...product,
-  price: product.price.toFixed(2),
-});
+/** Price is sent as a string ("19.99") so no precision is lost in JSON. */
+const toPublicProduct = (product: Product) => ({ ...product, price: product.price.toFixed(2) });
 
-const ORDER_BY: Record<ListProductsQuery['sort'], Prisma.ProductOrderByWithRelationInput> = {
+const sortOptions: Record<ListProductsQuery['sort'], Prisma.ProductOrderByWithRelationInput> = {
   newest: { createdAt: 'desc' },
   oldest: { createdAt: 'asc' },
   price_asc: { price: 'asc' },
@@ -32,27 +30,25 @@ const ORDER_BY: Record<ListProductsQuery['sort'], Prisma.ProductOrderByWithRelat
   name_desc: { name: 'desc' },
 };
 
-/** Escapes LIKE wildcards so `%` and `_` in a search are matched literally. */
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+/** Makes `%` and `_` in a search match literally instead of acting as wildcards. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
 
 export async function listProducts(query: ListProductsQuery) {
   const { page, limit, search, category, minPrice, maxPrice, sort } = query;
 
-  const where: Prisma.ProductWhereInput = {
-    isPublished: true,
-    ...(search && { name: { contains: escapeLike(search), mode: 'insensitive' } }),
-    ...(category && { category: { slug: category } }),
-    ...((minPrice !== undefined || maxPrice !== undefined) && {
-      price: { gte: minPrice, lte: maxPrice },
-    }),
-  };
+  const where: Prisma.ProductWhereInput = { isPublished: true };
+  if (search) where.name = { contains: escapeLike(search), mode: 'insensitive' };
+  if (category) where.category = { slug: category };
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    where.price = { gte: minPrice, lte: maxPrice };
+  }
 
   const [products, total] = await prisma.$transaction([
     prisma.product.findMany({
       where,
-      select: publicProductSelect,
-      // `id` as a tie-breaker keeps pagination stable when sort values are equal.
-      orderBy: [ORDER_BY[sort], { id: 'asc' }],
+      select: publicProductFields,
+      // Sorting by id as well keeps the order stable when two products have equal values.
+      orderBy: [sortOptions[sort], { id: 'asc' }],
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -60,6 +56,7 @@ export async function listProducts(query: ListProductsQuery) {
   ]);
 
   const totalPages = Math.ceil(total / limit);
+
   return {
     products: products.map(toPublicProduct),
     meta: {
@@ -73,17 +70,15 @@ export async function listProducts(query: ListProductsQuery) {
   };
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Finds a published product by id or slug; unpublished products are reported as not found. */
+/** Finds a published product by id or slug. Unpublished products count as "not found". */
 export async function getProduct(idOrSlug: string) {
+  const isId = z.uuid().safeParse(idOrSlug).success;
+
   const product = await prisma.product.findFirst({
-    where: {
-      isPublished: true,
-      ...(UUID_PATTERN.test(idOrSlug) ? { id: idOrSlug } : { slug: idOrSlug }),
-    },
-    select: publicProductSelect,
+    where: isId ? { id: idOrSlug, isPublished: true } : { slug: idOrSlug, isPublished: true },
+    select: publicProductFields,
   });
+
   if (!product) throw notFound('Product not found', 'PRODUCT_NOT_FOUND');
   return toPublicProduct(product);
 }

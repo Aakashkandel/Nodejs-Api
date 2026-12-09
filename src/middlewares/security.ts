@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { env } from '../config/env.js';
-import { forbidden } from '../lib/errors.js';
+import { forbidden } from '../utils/errors.js';
 
 /** Stops browsers and proxies from caching responses that contain tokens or personal data. */
 export const noStore: RequestHandler = (_req, res, next) => {

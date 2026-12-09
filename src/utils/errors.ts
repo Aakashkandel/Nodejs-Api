@@ -1,6 +1,6 @@
 /**
- * Operational error with an HTTP status and a stable, machine-readable code.
- * Its message is safe to send to clients; anything else is reported as a generic 500.
+ * An expected error with an HTTP status and a short machine-readable code.
+ * Its message is safe to show to clients. Any other error becomes a generic 500.
  */
 export class AppError extends Error {
   constructor(
@@ -27,5 +27,3 @@ export const forbidden = (
 
 export const notFound = (message = 'Resource not found', code = 'NOT_FOUND') =>
   new AppError(404, code, message);
-
-export const conflict = (message: string, code = 'CONFLICT') => new AppError(409, code, message);
