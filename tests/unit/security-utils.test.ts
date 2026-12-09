@@ -1,9 +1,9 @@
 import type { Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import { generateToken, hashToken } from '../../src/lib/crypto.js';
-import { AppError } from '../../src/lib/errors.js';
-import { signAccessToken, verifyAccessToken } from '../../src/lib/jwt.js';
-import { hashPassword, verifyPassword } from '../../src/lib/password.js';
+import { generateToken, hashToken } from '../../src/utils/crypto.js';
+import { AppError } from '../../src/utils/errors.js';
+import { signAccessToken, verifyAccessToken } from '../../src/utils/jwt.js';
+import { hashPassword, verifyPassword } from '../../src/utils/password.js';
 import { authorize } from '../../src/middlewares/authenticate.js';
 
 const ids = {

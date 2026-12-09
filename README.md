@@ -30,11 +30,12 @@ src/
   db/prisma.ts            Shared Prisma client
   docs/swagger.ts         Swagger UI / OpenAPI JSON (non-production only)
   email/                  SMTP mailer and HTML/text email templates
-  lib/                    Small helpers: errors, JWT, password hashing, tokens, responses
+  utils/                  Small helpers: errors, JWT, password hashing, tokens, responses
+  types/                  Shared TypeScript types (e.g. `req.auth`)
   middlewares/            Authentication, rate limits, security headers, error handler
   modules/
-    auth/                 routes → controller → service (+ session and email-token services)
-    products/             routes → controller → service
+    auth/                 routes → controller → service (+ validation, session and email-token services)
+    products/             routes → controller → service (+ validation)
   generated/prisma/       Generated Prisma client (git-ignored, created by `prisma generate`)
 prisma/
   schema.prisma           Data model

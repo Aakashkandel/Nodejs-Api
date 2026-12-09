@@ -6,7 +6,7 @@ import { pinoHttp } from 'pino-http';
 import { env, isProduction } from './config/env.js';
 import { logger } from './config/logger.js';
 import { createDocsRouter } from './docs/swagger.js';
-import { sendSuccess } from './lib/http.js';
+import { sendSuccess } from './utils/http.js';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
 import { createApiRateLimiter } from './middlewares/rate-limit.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
